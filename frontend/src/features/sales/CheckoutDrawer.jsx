@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
+import { salesService } from './services/salesService';
+import { crmService } from '../crm/services/crmService';
 import Drawer from '../../components/common/Drawer';
 import { User, Banknote, CreditCard } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -15,10 +17,9 @@ const CheckoutDrawer = ({ isOpen, onClose, cart, total, onComplete }) => {
 
     useEffect(() => {
         if (isOpen) {
-            // Fetch customers for dropdown
-            api.get('/customers/').then(res => {
-                setCustomers(res.data);
-                if (res.data.length > 0) setSelectedCustomer(res.data[0].id);
+            crmService.list().then(data => {
+                setCustomers(data);
+                if (data.length > 0) setSelectedCustomer(data[0].id);
             });
         }
     }, [isOpen]);
@@ -37,16 +38,16 @@ const CheckoutDrawer = ({ isOpen, onClose, cart, total, onComplete }) => {
                 }))
             };
 
-            const saleRes = await api.post('/sales/', salePayload);
-            const saleId = saleRes.data.id;
+            const sale = await salesService.create(salePayload);
+            const saleId = sale.id;
 
             // 2. Confirm Sale (Reserves Stock)
-            await api.post(`/sales/${saleId}/confirm`);
+            await salesService.confirm(saleId);
 
-            // 3. Issue Document (Commits Stock)
+            // 3. Issue Document (Commits Stock) — invoicing endpoint, kept inline as cross-feature call
             const docRes = await api.post('/documents/issue', { sale_id: saleId });
 
-            // 4. Register Payment
+            // 4. Register Payment — finance endpoint, kept inline as cross-feature call
             await api.post('/finance/payments/', {
                 customer_id: selectedCustomer || null,
                 amount: total,

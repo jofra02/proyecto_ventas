@@ -1,11 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from ...domain.schemas import PrintJobRequest, PrintJobResponse
 from ...application.service import ReceiptService
+from modules.iam.api.v1.router import RoleChecker
+from modules.iam.domain.models import UserRole
 import base64
 
 router = APIRouter(prefix="/printing", tags=["Printing"])
 
-@router.post("/generate-raw", response_model=PrintJobResponse)
+@router.post("/generate-raw", response_model=PrintJobResponse, dependencies=[Depends(RoleChecker([UserRole.ADMIN, UserRole.SUPERVISOR, UserRole.EMPLOYEE]))])
 async def generate_raw_print_job(request: PrintJobRequest):
     """
     Generates RAW ESC/POS bytes for a given receipt and printer configuration.

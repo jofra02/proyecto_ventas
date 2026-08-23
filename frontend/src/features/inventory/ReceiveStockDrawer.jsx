@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
+import { inventoryService } from './services/inventoryService';
+import { catalogService } from '../catalog/services/catalogService';
 import Drawer from '../../components/common/Drawer';
 import { Plus, Trash, Save, Upload } from 'lucide-react';
 
@@ -17,15 +19,15 @@ const ReceiveStockDrawer = ({ isOpen, onClose, onSuccess }) => {
 
     useEffect(() => {
         if (isOpen) {
-            // Load products and suppliers
+            // Load products via catalogService; suppliers stays inline (no supplier service yet)
             Promise.all([
-                api.get('/products/'),
+                catalogService.list(),
                 api.get('/suppliers/')
-            ]).then(([prodRes, suppRes]) => {
-                setProducts(prodRes.data);
+            ]).then(([prods, suppRes]) => {
+                setProducts(prods);
                 setSuppliers(suppRes.data);
                 // Reset
-                setItems([{ product_id: prodRes.data[0]?.id || '', qty: '', expiry_date: '' }]);
+                setItems([{ product_id: prods[0]?.id || '', qty: '', expiry_date: '' }]);
                 setSupplierId('');
             }).catch(console.error);
         }
@@ -127,7 +129,7 @@ const ReceiveStockDrawer = ({ isOpen, onClose, onSuccess }) => {
                 return;
             }
 
-            await api.post('/inventory/receive-batch', {
+            await inventoryService.receiveBatch({
                 warehouse_id: 1,
                 supplier_id: supplierId ? parseInt(supplierId) : null,
                 items: validItems

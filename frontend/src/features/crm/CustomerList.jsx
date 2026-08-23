@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
-import { Users, Plus, Edit, Eye, UserPlus, CreditCard } from 'lucide-react';
+import { crmService } from './services/crmService';
+import { Users, Plus, Edit, Eye, UserPlus, CreditCard, Trash2 } from 'lucide-react';
 import CustomerDrawer from './CustomerDrawer';
 import DataLayout from '../../components/layout/DataLayout';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useDeleteWithConfirm } from '../../hooks/useDeleteWithConfirm';
 
 const CustomerList = () => {
     const { t } = useLanguage();
+    const { confirmDelete } = useDeleteWithConfirm();
     const [customers, setCustomers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -14,8 +17,8 @@ const CustomerList = () => {
 
     const fetchCustomers = async () => {
         try {
-            const res = await api.get('/customers/');
-            setCustomers(res.data);
+            const data = await crmService.list();
+            setCustomers(data);
         } catch (err) {
             console.error(err);
         } finally {
@@ -39,6 +42,15 @@ const CustomerList = () => {
         setIsModalOpen(false);
         fetchCustomers();
     };
+
+    const handleDelete = (customer) => confirmDelete(
+        () => api.delete(`/customers/${customer.id}`),
+        {
+            confirmMessage: t("Delete customer '{{name}}'?", { name: customer.name }),
+            successMessage: t('Customer deleted'),
+            onSuccess: fetchCustomers,
+        }
+    );
 
     return (
         <DataLayout
@@ -77,6 +89,9 @@ const CustomerList = () => {
                                 <a href={`/customers/${c.id}/account`} className="text-blue-600 hover:text-blue-800" title={t("View Account/Debt")}>
                                     <CreditCard size={16} />
                                 </a>
+                                <button className="text-gray-500 hover:text-red-600" onClick={() => handleDelete(c)} title={t("Delete")}>
+                                    <Trash2 size={16} />
+                                </button>
                             </td>
                         </tr>
                     ))}

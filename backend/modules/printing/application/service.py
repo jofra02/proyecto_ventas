@@ -57,6 +57,11 @@ class EscPosBuilder:
         self.text_ln(char * length)
         return self
 
+    def product_separator(self, w):
+        """Visual separator for product list section"""
+        self.text_ln("-" * w)
+        return self
+
     def cut(self, mode="partial"):
         """Cut paper"""
         # Function 66: Feed paper to cut position & cut
@@ -171,13 +176,3 @@ class ReceiptService:
         builder.cut(mode=config.cut_mode)
         
         return builder.get_bytes()
-
-    # Helper function added to builder dynamically or here
-    def product_separator(self, w):
-        pass
-
-# Monkey patch helper (cleaner than modifying class above mid-string)
-def product_separator(self, w):
-    self.text_ln("-" * w)
-
-EscPosBuilder.product_separator = product_separator

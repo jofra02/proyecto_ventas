@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import DataLayout from '../../components/layout/DataLayout';
 import SupplierDrawer from './SupplierDrawer';
-import { Truck, Plus, Search, Edit } from 'lucide-react';
+import { Truck, Plus, Search, Edit, Trash2 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useDeleteWithConfirm } from '../../hooks/useDeleteWithConfirm';
 
 const SupplierList = () => {
     const { t } = useLanguage();
+    const { confirmDelete } = useDeleteWithConfirm();
     const [suppliers, setSuppliers] = useState([]);
     const [loading, setLoading] = useState(true);
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -38,6 +40,15 @@ const SupplierList = () => {
         setEditingSupplier(null);
         setIsDrawerOpen(true);
     };
+
+    const handleDelete = (supplier) => confirmDelete(
+        () => api.delete(`/suppliers/${supplier.id}`),
+        {
+            confirmMessage: t("Delete supplier '{{name}}'? Stock movements preserve the supplier name as text; the ID reference is removed.", { name: supplier.name }),
+            successMessage: t('Supplier deleted'),
+            onSuccess: fetchSuppliers,
+        }
+    );
 
     const filteredSuppliers = suppliers.filter(s =>
         s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -110,13 +121,22 @@ const SupplierList = () => {
                                         </span>
                                     </td>
                                     <td className="text-right">
-                                        <button
-                                            onClick={() => handleEdit(supplier)}
-                                            className="text-gray-400 hover:text-blue-600 transition-colors"
-                                            title={t('Edit')}
-                                        >
-                                            <Edit size={18} />
-                                        </button>
+                                        <div className="flex justify-end gap-2">
+                                            <button
+                                                onClick={() => handleEdit(supplier)}
+                                                className="text-gray-400 hover:text-blue-600 transition-colors"
+                                                title={t('Edit')}
+                                            >
+                                                <Edit size={18} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleDelete(supplier)}
+                                                className="text-gray-400 hover:text-red-600 transition-colors"
+                                                title={t('Delete')}
+                                            >
+                                                <Trash2 size={18} />
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))

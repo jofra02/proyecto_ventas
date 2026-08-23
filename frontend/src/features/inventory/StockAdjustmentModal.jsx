@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import Modal from '../../components/common/Modal';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useNotification } from '../../context/NotificationContext';
-import api from '../../services/api';
+import { inventoryService } from './services/inventoryService';
+import { catalogService } from '../catalog/services/catalogService';
 
 const StockAdjustmentModal = ({ isOpen, onClose, onSuccess, initialProduct }) => {
     const { t } = useLanguage();
@@ -15,10 +16,10 @@ const StockAdjustmentModal = ({ isOpen, onClose, onSuccess, initialProduct }) =>
 
     useEffect(() => {
         if (isOpen) {
-            api.get('/products/').then(res => {
-                setProducts(res.data);
-                if (!selectedProduct && res.data.length > 0) {
-                    setSelectedProduct(res.data[0].id);
+            catalogService.list().then(data => {
+                setProducts(data);
+                if (!selectedProduct && data.length > 0) {
+                    setSelectedProduct(data[0].id);
                 }
             });
             if (initialProduct) {
@@ -31,11 +32,11 @@ const StockAdjustmentModal = ({ isOpen, onClose, onSuccess, initialProduct }) =>
         e.preventDefault();
         setLoading(true);
         try {
-            await api.post('/inventory/adjust', {
+            await inventoryService.adjust({
                 product_id: parseInt(selectedProduct),
                 warehouse_id: 1, // Default warehouse
                 qty: parseFloat(qty),
-                reason: reason
+                reason: reason,
             });
             showNotification(t("Stock corrected successfully!"), "success");
             onSuccess();
@@ -81,7 +82,7 @@ const StockAdjustmentModal = ({ isOpen, onClose, onSuccess, initialProduct }) =>
                         value={qty}
                         onChange={e => setQty(e.target.value)}
                         required
-                        placeholder="-5 o 10"
+                        placeholder={t("-5 or 10")}
                     />
                     {products.find(p => p.id === parseInt(selectedProduct))?.product_type === 'pack' && qty && (
                         <div className="text-[10px] text-gray-400 mt-1 italic">

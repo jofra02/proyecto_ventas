@@ -5,8 +5,7 @@ import TopProductsWidget from './widgets/TopProductsWidget';
 import RecentTransactionsWidget from './widgets/RecentTransactionsWidget';
 import LowStockWidget from './widgets/LowStockWidget';
 import { DollarSign, ShoppingBag, Users, TrendingUp } from 'lucide-react';
-
-const formatCurrency = (val) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+import { formatCurrency } from '../../utils/format';
 
 // Wrapper for StatCards to adapt them to the grid system context
 const StatWrapper = ({ title, value, icon, color, trend, stats, loading, dataKey, format }) => {

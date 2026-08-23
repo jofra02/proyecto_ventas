@@ -28,8 +28,6 @@ const DashboardGrid = ({ dashboardData }) => {
     const [isEditable, setIsEditable] = useState(false);
     const [activeId, setActiveId] = useState(null);
 
-    console.log("DashboardGrid Rendering. Items:", items);
-
     // Initial load
     useEffect(() => {
         const saved = localStorage.getItem('dashboard_items');

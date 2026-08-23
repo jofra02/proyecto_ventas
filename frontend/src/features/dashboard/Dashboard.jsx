@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import DashboardLayout from './components/DashboardLayout';
 import OverviewView from './views/OverviewView';
+import SalesPerformanceView from './views/SalesPerformanceView';
+import InventoryHealthView from './views/InventoryHealthView';
 import CustomView from './views/CustomView';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
 
 const Dashboard = () => {
-    console.log("Dashboard Component Rendering");
     const [currentView, setCurrentView] = useState('overview');
     const [timeRange, setTimeRange] = useState(7);
     const renderView = () => {
@@ -13,9 +14,9 @@ const Dashboard = () => {
             case 'overview':
                 return <OverviewView timeRange={timeRange} />;
             case 'sales':
-                return <div className="p-8 text-center text-gray-500">Sales Performance View (Coming Soon)</div>;
+                return <SalesPerformanceView timeRange={timeRange} />;
             case 'inventory':
-                return <div className="p-8 text-center text-gray-500">Inventory Health View (Coming Soon)</div>;
+                return <InventoryHealthView />;
             case 'custom':
                 return <CustomView />;
             default:

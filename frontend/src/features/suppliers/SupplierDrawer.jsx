@@ -132,7 +132,7 @@ const SupplierDrawer = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     className="bg-white"
                                     value={formData.payment_details.bank || ''}
                                     onChange={e => handleDetailChange('bank', e.target.value)}
-                                    placeholder="e.g. Banco Galicia"
+                                    placeholder={t("e.g. Banco Galicia")}
                                 />
                             </div>
                             <div className="input-group">
@@ -141,7 +141,7 @@ const SupplierDrawer = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     className="bg-white"
                                     value={formData.payment_details.cbu || ''}
                                     onChange={e => handleDetailChange('cbu', e.target.value)}
-                                    placeholder="22 digit code"
+                                    placeholder={t("22 digit code")}
                                 />
                             </div>
                             <div className="input-group">
@@ -181,7 +181,7 @@ const SupplierDrawer = ({ isOpen, onClose, onSuccess, initialData }) => {
                                     rows="2"
                                     value={formData.payment_details.instructions || ''}
                                     onChange={e => handleDetailChange('instructions', e.target.value)}
-                                    placeholder="e.g. Deliver to office on Tuesdays"
+                                    placeholder={t("e.g. Deliver to office on Tuesdays")}
                                 />
                             </div>
                         </div>
@@ -193,7 +193,7 @@ const SupplierDrawer = ({ isOpen, onClose, onSuccess, initialData }) => {
                             <textarea
                                 value={formData.payment_details.notes || ''}
                                 onChange={e => handleDetailChange('notes', e.target.value)}
-                                placeholder="Payment details..."
+                                placeholder={t("Payment details...")}
                             />
                         </div>
                     )}

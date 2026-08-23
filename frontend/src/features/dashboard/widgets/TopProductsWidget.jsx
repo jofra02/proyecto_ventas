@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { dashboardService } from '../services/dashboardService';
 import { useLanguage } from '../../../i18n/LanguageContext';
+import { resolveStaticUrl } from '../../../utils/staticUrl';
 import { Trophy } from 'lucide-react';
 
 const TopProductsWidget = () => {
@@ -59,6 +60,9 @@ const TopProductsWidget = () => {
                                     }`}>
                                     #{i + 1}
                                 </div>
+                                {p.image_url && (
+                                    <img src={resolveStaticUrl(p.image_url)} alt={p.name} className="w-8 h-8 rounded-md object-cover border border-gray-200" />
+                                )}
                                 <div>
                                     <p className="text-sm font-medium text-sidebar">{p.name || `${t('Product #')}${p.product_id}`}</p>
                                     <p className="text-xs text-secondary">{p.total_sold} {t('units sold')}</p>

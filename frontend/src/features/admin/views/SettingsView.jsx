@@ -3,6 +3,7 @@ import { Save, Clock, Globe, Store, CheckCircle2, AlertCircle, Settings as Setti
 import { adminService } from '../../../services/adminService';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import DataLayout from '../../../components/layout/DataLayout';
+import { isValidCuit } from '../../../utils/validators';
 
 const SettingsView = () => {
     const { language, changeLanguage, t } = useLanguage();
@@ -77,19 +78,29 @@ const SettingsView = () => {
         loadSettings();
     }, []);
 
-    const isDirty = JSON.stringify(settings) !== JSON.stringify(initialSettings);
+    const dirtyKeys = Object.keys(settings).filter(k => settings[k] !== initialSettings[k]);
+    const isDirty = dirtyKeys.length > 0;
+    const cuitValid = !settings.store_cuit || isValidCuit(settings.store_cuit);
+    const cuitDirtyAndInvalid = dirtyKeys.includes('store_cuit') && !cuitValid;
 
     const handleSave = async () => {
+        if (cuitDirtyAndInvalid) {
+            setMessage({ type: 'error', text: t('Invalid CUIT — please correct it before saving.') });
+            return;
+        }
         setSaving(true);
         setMessage(null);
         try {
-            await adminService.updateSettingsBatch(settings);
+            const dirtyPayload = Object.fromEntries(dirtyKeys.map(k => [k, settings[k]]));
+            await adminService.updateSettingsBatch(dirtyPayload);
             setInitialSettings(settings);
             setMessage({ type: 'success', text: t('Settings updated successfully.') });
             setTimeout(() => setMessage(null), 3000);
         } catch (err) {
             console.error(err);
-            setMessage({ type: 'error', text: t('Failed to save settings. Please try again.') });
+            const detail = err.response?.data?.detail;
+            const text = typeof detail === 'string' ? detail : t('Failed to save settings. Please try again.');
+            setMessage({ type: 'error', text });
         } finally {
             setSaving(false);
         }
@@ -107,8 +118,8 @@ const SettingsView = () => {
             actions={
                 <button
                     onClick={handleSave}
-                    disabled={!isDirty || saving}
-                    className={`primary-btn flex items-center gap-2 ${!isDirty ? 'opacity-50 cursor-not-allowed' : ''}`}
+                    disabled={!isDirty || saving || cuitDirtyAndInvalid}
+                    className={`primary-btn flex items-center gap-2 ${(!isDirty || cuitDirtyAndInvalid) ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
                     <Save size={18} />
                     {saving ? t('Saving...') : t('Save Changes')}
@@ -205,7 +216,7 @@ const SettingsView = () => {
                                             value={settings.store_name}
                                             onChange={(e) => updateSetting('store_name', e.target.value)}
                                             className="w-full max-w-md bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-sm"
-                                            placeholder="Acme Corp S.A."
+                                            placeholder={t("Acme Corp S.A.")}
                                         />
                                     </td>
                                 </tr>
@@ -216,9 +227,12 @@ const SettingsView = () => {
                                             type="text"
                                             value={settings.store_cuit}
                                             onChange={(e) => updateSetting('store_cuit', e.target.value)}
-                                            className="w-full max-w-md bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-sm font-mono"
+                                            className={`w-full max-w-md bg-gray-50 border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-sm font-mono ${cuitDirtyAndInvalid ? 'border-red-500' : 'border-gray-200'}`}
                                             placeholder="30-12345678-9"
                                         />
+                                        {cuitDirtyAndInvalid && (
+                                            <p className="text-xs text-red-600 mt-1">{t('Invalid CUIT — must be 11 digits with valid check digit.')}</p>
+                                        )}
                                     </td>
                                 </tr>
                                 <tr>
@@ -229,7 +243,7 @@ const SettingsView = () => {
                                             value={settings.store_address}
                                             onChange={(e) => updateSetting('store_address', e.target.value)}
                                             className="w-full max-w-md bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-primary text-sm"
-                                            placeholder="Street, Number, City..."
+                                            placeholder={t("Street, Number, City...")}
                                         />
                                     </td>
                                 </tr>

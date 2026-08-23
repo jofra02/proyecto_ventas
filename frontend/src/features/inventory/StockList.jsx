@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../services/api';
+import { inventoryService } from './services/inventoryService';
+import { catalogService } from '../catalog/services/catalogService';
 import ReceiveStockDrawer from './ReceiveStockDrawer';
 import StockAdjustmentModal from './StockAdjustmentModal';
-import { Package, ArrowDownLeft, PenTool } from 'lucide-react';
+import { Package, ArrowDownLeft, PenTool, ImageIcon } from 'lucide-react';
 import DataLayout from '../../components/layout/DataLayout';
 import StatusBadge from '../../components/common/StatusBadge';
+import { resolveStaticUrl } from '../../utils/staticUrl';
 
 import { useLanguage } from '../../i18n/LanguageContext';
 import { formatPackStock } from '../../utils/format';
@@ -21,8 +23,8 @@ const StockList = () => {
     const fetchStock = async () => {
         setLoading(true);
         try {
-            const res = await api.get('/inventory/stock');
-            setStock(res.data);
+            const data = await inventoryService.getStockLevels();
+            setStock(data);
         } catch (err) {
             console.error(err);
         } finally {
@@ -145,13 +147,17 @@ const StockList = () => {
 const StockDetailsRow = ({ productId }) => {
     const { t } = useLanguage();
     const [details, setDetails] = useState(null);
+    const [productInfo, setProductInfo] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        api.get(`/inventory/stock/${productId}/details`)
-            .then(res => setDetails(res.data))
-            .catch(console.error)
-            .finally(() => setLoading(false));
+        Promise.all([
+            inventoryService.getProductStockDetails(productId).catch(() => null),
+            catalogService.get(productId).catch(() => null),
+        ]).then(([d, p]) => {
+            setDetails(d);
+            setProductInfo(p);
+        }).finally(() => setLoading(false));
     }, [productId]);
 
     if (loading) return (
@@ -162,7 +168,10 @@ const StockDetailsRow = ({ productId }) => {
         </tr>
     );
 
-    if (!details || details.length === 0) return (
+    const hasBreakdown = details && details.length > 0;
+    const hasProductMeta = productInfo && (productInfo.image_url || (productInfo.categories || []).length > 0);
+
+    if (!hasBreakdown && !hasProductMeta) return (
         <tr className="bg-gray-50 border-b border-gray-100">
             <td colSpan="6" className="py-2 pl-16 text-xs text-gray-400 italic">
                 {t('No breakdown available.')}
@@ -180,6 +189,40 @@ const StockDetailsRow = ({ productId }) => {
 
     return (
         <>
+            {hasProductMeta && (
+                <tr className="bg-gray-50 border-b border-gray-100">
+                    <td colSpan="6" className="py-3 px-4">
+                        <div className="pl-12 flex items-center gap-4">
+                            <div className="w-14 h-14 rounded-md bg-white border border-gray-200 overflow-hidden flex items-center justify-center flex-shrink-0">
+                                {productInfo.image_url ? (
+                                    <img src={resolveStaticUrl(productInfo.image_url)} alt={productInfo.name} className="w-full h-full object-cover" />
+                                ) : (
+                                    <ImageIcon size={20} className="text-gray-300" />
+                                )}
+                            </div>
+                            <div className="flex flex-col gap-1">
+                                <div className="text-xs text-gray-400 uppercase tracking-wide">{t('Categories')}</div>
+                                <div className="flex flex-wrap gap-1">
+                                    {(productInfo.categories || []).length === 0 ? (
+                                        <span className="text-gray-300 text-xs">-</span>
+                                    ) : productInfo.categories.map(c => (
+                                        <span key={c.id} className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-medium border border-blue-100">
+                                            {c.name}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            )}
+            {!hasBreakdown ? (
+                <tr className="bg-gray-50 border-b border-gray-100">
+                    <td colSpan="6" className="py-2 pl-16 text-xs text-gray-400 italic">
+                        {t('No breakdown available.')}
+                    </td>
+                </tr>
+            ) : (
             <tr className="bg-gray-50 border-b border-gray-200">
                 <td colSpan="6" className="py-1 px-4 text-xs font-bold text-gray-500 uppercase tracking-wide bg-gray-100">
                     <div className="pl-12 flex">
@@ -189,7 +232,8 @@ const StockDetailsRow = ({ productId }) => {
                     </div>
                 </td>
             </tr>
-            {details.map((d, i) => (
+            )}
+            {hasBreakdown && details.map((d, i) => (
                 <tr key={i} className="bg-gray-50 hover:bg-gray-100 border-b border-gray-100">
                     <td></td> {/* Indent */}
                     <td className="font-mono text-xs text-gray-500 py-2">

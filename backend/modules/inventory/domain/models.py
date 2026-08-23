@@ -37,7 +37,8 @@ class StockMovement(Base):
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
     batch_id = Column(Integer, ForeignKey("batches.id"), nullable=True) # Optional if not batch tracked
     supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=True) # Source of stock (for IN movements)
-    
+    supplier_name = Column(String(255), nullable=True) # Snapshot of supplier name at receive time — preserved if supplier is later deleted
+
     qty = Column(Float, nullable=False)
     type = Column(String, nullable=False) # Store Enum as string for simplicity with SQLite/Postgres compat
     reference_id = Column(String, nullable=True) # e.g., Sales Order ID, PO ID

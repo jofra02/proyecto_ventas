@@ -1,3 +1,11 @@
+const currencyFormatter = new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency: 'ARS',
+    minimumFractionDigits: 2,
+});
+
+export const formatCurrency = (value) => currencyFormatter.format(Number(value) || 0);
+
 /**
  * Formats pack stock quantity into a compact "Xp + Yu" format.
  * @param {number} totalQty - Total quantity in packs (can be fractional)

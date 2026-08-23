@@ -27,6 +27,7 @@ class UserRead(BaseModel):
     username: str
     role: str
     custom_permissions: str | None
+    is_active: bool | None = True
 
 @router.post("/login", response_model=Token)
 async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
@@ -104,3 +105,75 @@ async def list_users(skip: int = 0, limit: int = 100, db: AsyncSession = Depends
     stmt = select(User).offset(skip).limit(limit)
     result = await db.execute(stmt)
     return result.scalars().all()
+
+class UserUpdate(BaseModel):
+    username: str | None = None
+    password: str | None = None
+    role: UserRole | None = None
+    permissions: list[str] | None = None
+    is_active: bool | None = None
+
+@router.put("/users/{user_id}", response_model=UserRead, dependencies=[Depends(RoleChecker([UserRole.ADMIN]))])
+async def update_user(user_id: int, data: UserUpdate, db: AsyncSession = Depends(get_db)):
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if data.username is not None:
+        # Check uniqueness
+        existing = await db.execute(select(User).where(User.username == data.username, User.id != user_id))
+        if existing.scalar_one_or_none():
+            raise HTTPException(status_code=400, detail="Username already exists")
+        user.username = data.username
+    if data.password is not None:
+        user.hashed_password = get_password_hash(data.password)
+    if data.role is not None:
+        user.role = data.role.value
+    if data.permissions is not None:
+        user.custom_permissions = ",".join(data.permissions)
+    if data.is_active is not None:
+        user.is_active = data.is_active
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+@router.delete("/users/{user_id}")
+async def delete_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(RoleChecker([UserRole.ADMIN])),
+):
+    """Hard delete a user. Audit logs preserve actor_id as orphan integer (no FK)."""
+    if user_id == current_user.id:
+        raise HTTPException(status_code=403, detail="Cannot delete your own account")
+
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Block if this would leave 0 active admins
+    if user.role == UserRole.ADMIN.value and (user.is_active is None or user.is_active is True):
+        from sqlalchemy import func as sql_func
+        active_admin_count = (await db.execute(
+            select(sql_func.count(User.id)).where(
+                User.role == UserRole.ADMIN.value,
+                User.is_active.is_(True),
+                User.id != user_id,
+            )
+        )).scalar() or 0
+        if active_admin_count == 0:
+            raise HTTPException(status_code=409, detail="Cannot delete the last active admin")
+
+    await db.delete(user)
+    await db.commit()
+    return {"status": "deleted", "user_id": user_id}
+
+
+@router.post("/users/{user_id}/deactivate", dependencies=[Depends(RoleChecker([UserRole.ADMIN]))])
+async def deactivate_user(user_id: int, db: AsyncSession = Depends(get_db)):
+    """Soft-delete: set is_active=False. User remains in DB and audit history."""
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user.is_active = False
+    await db.commit()
+    return {"status": "deactivated", "user_id": user_id}

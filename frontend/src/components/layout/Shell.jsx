@@ -11,10 +11,12 @@ import {
   Users,
   CreditCard,
   LogOut,
-  Store, // For Sale Mode
+  Store,
   Settings,
   Truck,
-  DollarSign
+  DollarSign,
+  ClipboardList,
+  Tag
 } from 'lucide-react';
 import Footer from './Footer';
 
@@ -32,7 +34,6 @@ const SidebarItem = ({ to, icon: Icon, label }) => (
 );
 
 const AppShell = ({ children }) => {
-  console.log("AppShell Rendering");
   const { logout, user } = useAuth();
   const { t, language, changeLanguage } = useLanguage();
   const navigate = useNavigate();
@@ -51,10 +52,12 @@ const AppShell = ({ children }) => {
       title: t('Operations'),
       items: [
         { to: '/catalog', icon: Package, label: t('Products'), perm: PERMISSIONS.MANAGE_CATALOG, module: 'catalog' },
+        { to: '/catalog/categories', icon: Tag, label: t('Categories'), perm: PERMISSIONS.MANAGE_CATALOG, module: 'catalog' },
         { to: '/inventory', icon: Warehouse, label: t('Inventory'), perm: PERMISSIONS.MANAGE_INVENTORY, module: 'inventory' },
         { to: '/suppliers', icon: Truck, label: t('Providers'), perm: PERMISSIONS.MANAGE_CATALOG, module: 'suppliers' },
         { to: '/sales', icon: ShoppingCart, label: t('Sales'), perm: PERMISSIONS.VIEW_SALES, module: 'sales' },
-        { to: '/invoicing', icon: FileText, label: t('Invoices'), perm: null, module: 'invoicing' }
+        { to: '/invoicing', icon: FileText, label: t('Invoices'), perm: null, module: 'invoicing', roles: ['ADMIN'] },
+        { to: '/picking', icon: ClipboardList, label: t('Picking'), perm: null, module: 'picking' }
       ]
     },
     {
@@ -125,6 +128,9 @@ const AppShell = ({ children }) => {
 
                 // Check permission if defined
                 if (item.perm && !hasAccess(user, item.perm)) return null;
+
+                // Check role allowlist if defined
+                if (item.roles && !item.roles.includes(user?.role)) return null;
 
                 // Use the frontend defined label (already translated)
                 let label = item.label;
