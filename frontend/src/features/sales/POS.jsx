@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
-import { Minus, Plus, Trash2, LayoutGrid, List, Package, Calculator, Box } from 'lucide-react';
+import { catalogService } from '../catalog/services/catalogService';
+import { categoryService } from '../catalog/services/categoryService';
+import { inventoryService } from '../inventory/services/inventoryService';
+import { resolveStaticUrl } from '../../utils/staticUrl';
+import { Minus, Plus, Trash2, LayoutGrid, List, Package, Calculator, Box, Tag } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useNotification } from '../../context/NotificationContext';
 import POSLayout from './POSLayout';
@@ -16,6 +20,8 @@ const POS = () => {
     const { print } = usePrinter();
     const navigate = useNavigate();
     const [products, setProducts] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [selectedCategoryId, setSelectedCategoryId] = useState(null); // null = all
     const [stockMap, setStockMap] = useState({}); // { productId: qty }
     const [cart, setCart] = useState([]);
     const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -31,14 +37,16 @@ const POS = () => {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [prodRes, stockRes, nameRes, addrRes, cuitRes, ivaRes] = await Promise.all([
-                    api.get('/products/'),
-                    api.get('/inventory/stock'),
+                const [prods, cats, stockLevels, nameRes, addrRes, cuitRes, ivaRes] = await Promise.all([
+                    catalogService.list(),
+                    categoryService.list({ is_active: true }).catch(() => []),
+                    inventoryService.getStockLevels(),
                     api.get('/admin/settings/store_name').catch(() => ({ data: { value: '' } })),
                     api.get('/admin/settings/store_address').catch(() => ({ data: { value: '' } })),
                     api.get('/admin/settings/store_cuit').catch(() => ({ data: { value: '' } })),
                     api.get('/admin/settings/store_iva_status').catch(() => ({ data: { value: '' } }))
                 ]);
+                setCategories(cats);
 
                 setStoreSettings({
                     store_name: nameRes.data.value,
@@ -49,11 +57,11 @@ const POS = () => {
 
                 // Create stock map for faster lookup
                 const sMap = {};
-                stockRes.data.forEach(s => {
+                stockLevels.forEach(s => {
                     sMap[s.product_id] = s.quantity;
                 });
                 setStockMap(sMap);
-                setProducts(prodRes.data);
+                setProducts(prods);
             } catch (error) {
                 console.error("Failed to load POS data", error);
                 showNotification("Failed to load POS data", {
@@ -87,10 +95,9 @@ const POS = () => {
             return;
         }
 
-        // Check stock only if tracked
+        // Warn if stock will go negative, but allow the sale
         if (product.is_inventory_tracked !== false && currentQty + 1 > currentStock) {
-            showNotification(t('Only {stock} {uom} available!').replace('{stock}', currentStock).replace('{uom}', t(product.unit_of_measure || 'unit')), 'warning');
-            return;
+            showNotification(t('Warning: stock will go negative for {name}').replace('{name}', product.name), 'warning');
         }
 
         setCart(prev => {
@@ -117,8 +124,7 @@ const POS = () => {
         const currentQty = existingItem ? existingItem.qty : 0;
 
         if (selectedFractionalProduct.is_inventory_tracked !== false && currentQty + qty > currentStock) {
-            showNotification(t('Only {stock} {uom} available!').replace('{stock}', currentStock).replace('{uom}', t(selectedFractionalProduct.unit_of_measure || 'unit')), 'warning');
-            return;
+            showNotification(t('Warning: stock will go negative for {name}').replace('{name}', selectedFractionalProduct.name), 'warning');
         }
 
         setCart(prev => {
@@ -225,9 +231,9 @@ const POS = () => {
         setIsCheckoutOpen(false);
         setShowSuccess(true);
         // Refresh stock after sale
-        api.get('/inventory/stock').then(res => {
+        inventoryService.getStockLevels().then(stockLevels => {
             const sMap = {};
-            res.data.forEach(s => {
+            stockLevels.forEach(s => {
                 sMap[s.product_id] = s.quantity;
             });
             setStockMap(sMap);
@@ -252,6 +258,10 @@ const POS = () => {
 
     const total = cart.reduce((acc, item) => acc + (item.price * item.qty), 0);
 
+    const visibleProducts = selectedCategoryId === null
+        ? products
+        : products.filter(p => (p.categories || []).some(c => c.id === selectedCategoryId));
+
     return (
         <POSLayout>
             <div className="pos-grid">
@@ -260,7 +270,7 @@ const POS = () => {
                     <div className="panel-header">
                         <div className="panel-info">
                             <h3>{t('Products')}</h3>
-                            <span className="count-badge">{products.length} {t('items')}</span>
+                            <span className="count-badge">{visibleProducts.length} {t('items')}</span>
                         </div>
                         <div className="view-toggle">
                             <button
@@ -280,22 +290,50 @@ const POS = () => {
                         </div>
                     </div>
 
+                    {categories.length > 0 && (
+                        <div className="category-filter-bar">
+                            <button
+                                onClick={() => setSelectedCategoryId(null)}
+                                className={`category-chip ${selectedCategoryId === null ? 'active' : ''}`}
+                            >
+                                <Tag size={12} /> {t('All')}
+                            </button>
+                            {categories.map(c => (
+                                <button
+                                    key={c.id}
+                                    onClick={() => setSelectedCategoryId(c.id)}
+                                    className={`category-chip ${selectedCategoryId === c.id ? 'active' : ''}`}
+                                >
+                                    {c.name}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {viewMode === 'grid' ? (
                         <div className="grid-products">
-                            {products.map(p => {
+                            {visibleProducts.map(p => {
                                 const stock = stockMap[p.id] || 0;
-                                const isTracked = p.is_inventory_tracked !== false; // Default to true if undefined
-                                const isOOS = isTracked && stock <= 0;
+                                const isTracked = p.is_inventory_tracked !== false;
+                                const isNegative = isTracked && stock < 0;
+                                const isLowStock = isTracked && stock > 0 && stock <= (p.min_stock_level || 10);
                                 return (
                                     <div
                                         key={p.id}
-                                        className={`product-card ${isOOS ? 'oos' : ''}`}
-                                        onClick={() => !isOOS && addToCart(p)}
+                                        className={`product-card ${isNegative ? 'negative-stock' : ''}`}
+                                        onClick={() => addToCart(p)}
                                     >
                                         <div className="p-image-placeholder text-center flex-col">
-                                            <span className="text-2xl">{p.name.substring(0, 2).toUpperCase()}</span>
-                                            <span className="text-[10px] text-gray-400 font-mono mt-1 opacity-50">{p.sku}</span>
-                                            {isOOS && <div className="oos-overlay">{t('OUT OF STOCK')}</div>}
+                                            {p.image_url ? (
+                                                <img src={resolveStaticUrl(p.image_url)} alt={p.name} className="absolute inset-0 w-full h-full object-cover" />
+                                            ) : (
+                                                <>
+                                                    <span className="text-2xl">{p.name.substring(0, 2).toUpperCase()}</span>
+                                                    <span className="text-[10px] text-gray-400 font-mono mt-1 opacity-50">{p.sku}</span>
+                                                </>
+                                            )}
+                                            {isNegative && <div className="absolute top-1 right-1 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full z-10">{t('NEGATIVE')}</div>}
+                                            {isLowStock && !isNegative && <div className="absolute top-1 right-1 bg-orange-400 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full z-10">{t('LOW')}</div>}
                                         </div>
                                         <div className="p-info">
                                             <h4 className="truncate flex items-center gap-1" title={p.name}>
@@ -313,7 +351,7 @@ const POS = () => {
                                                     <span className="p-price">${p.price.toFixed(2)}</span>
                                                     <span className="text-[9px] text-gray-400 -mt-1 uppercase tracking-tighter">/ {t(p.unit_of_measure || 'unit')}</span>
                                                 </div>
-                                                <span className={`p-stock ${isTracked && stock < 5 ? 'low-stock' : ''}`}>
+                                                <span className={`p-stock ${isNegative ? 'negative-stock-text' : isLowStock ? 'low-stock' : ''}`}>
                                                     {!isTracked ? (
                                                         <span className="text-blue-600 font-bold">∞</span>
                                                     ) : p.product_type === 'pack' ? (
@@ -345,14 +383,20 @@ const POS = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {products.map(p => {
+                                    {visibleProducts.map(p => {
                                         const stock = stockMap[p.id] || 0;
                                         const isTracked = p.is_inventory_tracked !== false;
                                         const isOOS = isTracked && stock <= 0;
                                         return (
                                             <tr key={p.id} className={isOOS ? 'oos-row' : ''}>
                                                 <td className="p-name-cell">
-                                                    <div className="p-avatar">{p.name.substring(0, 1).toUpperCase()}</div>
+                                                    <div className="p-avatar">
+                                                        {p.image_url ? (
+                                                            <img src={resolveStaticUrl(p.image_url)} alt={p.name} className="w-full h-full object-cover" />
+                                                        ) : (
+                                                            p.name.substring(0, 1).toUpperCase()
+                                                        )}
+                                                    </div>
                                                     <div>
                                                         <div className="font-bold flex items-center gap-1">
                                                             {p.product_type === 'fractional' && <Calculator size={12} className="text-blue-500" />}
@@ -808,6 +852,40 @@ const POS = () => {
           color: #64748b;
           font-size: 1.8rem;
           position: relative;
+          overflow: hidden;
+        }
+
+        .category-filter-bar {
+          display: flex;
+          gap: 0.5rem;
+          flex-wrap: wrap;
+          margin-bottom: 1.25rem;
+        }
+        .category-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 6px 14px;
+          border-radius: 9999px;
+          background: #f1f5f9;
+          color: #475569;
+          font-size: 0.8rem;
+          font-weight: 600;
+          border: 1px solid transparent;
+          cursor: pointer;
+          transition: all 0.15s;
+        }
+        .category-chip:hover { background: #e2e8f0; }
+        .category-chip.active {
+          background: var(--primary);
+          color: white;
+          border-color: var(--primary);
+        }
+
+        .p-avatar img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
         }
 
         .p-info { padding: 1rem; }
@@ -818,6 +896,8 @@ const POS = () => {
         .p-stock.low-stock { color: #b45309; background: #fef3c7; }
         
         .product-card.oos { opacity: 0.6; cursor: not-allowed; filter: grayscale(1); }
+        .product-card.negative-stock { border-color: #ef4444; background: #fef2f2; }
+        .negative-stock-text { color: #ef4444 !important; font-weight: bold; }
         .oos-overlay {
             position: absolute;
             inset: 0;

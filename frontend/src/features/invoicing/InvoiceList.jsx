@@ -8,11 +8,14 @@ import DataLayout from '../../components/layout/DataLayout';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { usePrinter } from '../../context/PrintContext';
-import { Printer } from 'lucide-react';
+import { Printer, Trash2 } from 'lucide-react';
+import { DocumentStatus, getDocumentStatusBadgeType } from '../../constants/statuses';
+import { useDeleteWithConfirm } from '../../hooks/useDeleteWithConfirm';
 
 const InvoiceList = () => {
     const { t } = useLanguage();
     const { print } = usePrinter();
+    const { confirmDelete } = useDeleteWithConfirm();
     const [invoices, setInvoices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedDoc, setSelectedDoc] = useState(null);
@@ -89,12 +92,29 @@ const InvoiceList = () => {
                             <td>{format(new Date(doc.created_at), 'dd/MM/yyyy HH:mm')}</td>
                             <td className="font-bold">${doc.total.toFixed(2)}</td>
                             <td>
-                                <StatusBadge type="success">{t(doc.status)}</StatusBadge>
+                                <StatusBadge type={getDocumentStatusBadgeType(doc.status)}>{t(doc.status)}</StatusBadge>
                             </td>
                             <td className="text-right">
-                                <button className="text-blue-600 hover:text-blue-800" onClick={() => viewDocument(doc.id)} title={t("View Receipt")}>
-                                    <Eye size={16} />
-                                </button>
+                                <div className="flex justify-end gap-2">
+                                    <button className="text-blue-600 hover:text-blue-800" onClick={() => viewDocument(doc.id)} title={t("View Receipt")}>
+                                        <Eye size={16} />
+                                    </button>
+                                    <button
+                                        className="text-gray-400 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                                        disabled={doc.status === DocumentStatus.ISSUED}
+                                        title={doc.status === DocumentStatus.ISSUED ? t("Void the document first") : t("Delete")}
+                                        onClick={() => confirmDelete(
+                                            () => api.delete(`/documents/${doc.id}`),
+                                            {
+                                                confirmMessage: t("Delete document #{{id}}?", { id: doc.id }),
+                                                successMessage: t('Document deleted'),
+                                                onSuccess: () => setInvoices(invoices.filter(d => d.id !== doc.id)),
+                                            }
+                                        )}
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     ))}
@@ -119,7 +139,7 @@ const InvoiceList = () => {
                         <button
                             className="primary-btn mt-6 flex items-center gap-2 w-full justify-center"
                             onClick={() => print({
-                                sale: { id: selectedDoc.document.sale_id, status: 'ISSUED' },
+                                sale: { id: selectedDoc.document.sale_id, status: DocumentStatus.ISSUED },
                                 customer: selectedDoc.customer_id ? customers[selectedDoc.customer_id] : null,
                                 items: selectedDoc.items.map(i => ({ ...i, name: "Item " + i.product_id })),
                                 storeInfo: selectedDoc.document.store_name ? {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api from '../../services/api';
+import { crmService } from './services/crmService';
 import { ArrowLeft, Wallet, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
 import { format } from 'date-fns';
 import DebtPaymentModal from './DebtPaymentModal';
@@ -16,15 +16,15 @@ const CustomerAccount = () => {
 
     const fetchData = async () => {
         try {
-            const [custRes, balRes, legRes] = await Promise.all([
-                api.get('/customers/'), // Ineffiecient to fetch all, but simplest without specific ID endpoint
-                api.get(`/accounts-receivable/${id}/balance`),
-                api.get(`/accounts-receivable/${id}/ledger`)
+            const [customers, bal, leg] = await Promise.all([
+                crmService.list(), // Inefficient to fetch all, but simplest without specific ID endpoint
+                crmService.getBalance(id),
+                crmService.getLedger(id),
             ]);
 
-            setCustomer(custRes.data.find(c => c.id === parseInt(id)));
-            setBalance(balRes.data.balance);
-            setLedger(legRes.data);
+            setCustomer(customers.find(c => c.id === parseInt(id)));
+            setBalance(bal.balance);
+            setLedger(leg);
         } catch (err) {
             console.error(err);
         } finally {

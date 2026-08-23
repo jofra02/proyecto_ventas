@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { MoreHorizontal, ShoppingCart } from 'lucide-react';
 import { dashboardService } from '../services/dashboardService';
+import { formatCurrency } from '../../../utils/format';
+import { SaleStatus } from '../../../constants/statuses';
 
 import { useLanguage } from '../../../i18n/LanguageContext';
 
@@ -22,9 +24,6 @@ const RecentTransactionsWidget = () => {
         };
         fetchHistory();
     }, []);
-
-    // Helper to format currency
-    const formatCurrency = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
 
     return (
         <div className="glass-panel p-6 h-full flex flex-col">
@@ -68,8 +67,8 @@ const RecentTransactionsWidget = () => {
                                 </div>
                                 <div className="text-right">
                                     <div className="font-bold text-gray-800">{formatCurrency(total)}</div>
-                                    <span className={`text-xs px-2 py-0.5 rounded-full ${tx.status === 'CONFIRMED' ? 'bg-green-100 text-green-700' :
-                                        tx.status === 'CANCELLED' ? 'bg-red-100 text-red-700' :
+                                    <span className={`text-xs px-2 py-0.5 rounded-full ${tx.status === SaleStatus.CONFIRMED ? 'bg-green-100 text-green-700' :
+                                        tx.status === SaleStatus.CANCELLED ? 'bg-red-100 text-red-700' :
                                             'bg-yellow-100 text-yellow-700'
                                         }`}>
                                         {tx.status}

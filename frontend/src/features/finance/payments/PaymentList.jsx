@@ -1,46 +1,55 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../../services/api';
-import { CreditCard } from 'lucide-react';
+import { CreditCard, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { useLanguage } from '../../../i18n/LanguageContext';
+import { useDeleteWithConfirm } from '../../../hooks/useDeleteWithConfirm';
 
 const PaymentList = () => {
     const { t } = useLanguage();
+    const { confirmDelete } = useDeleteWithConfirm();
     const [payments, setPayments] = useState([]);
     const [customers, setCustomers] = useState({});
     const [loading, setLoading] = useState(true);
     const [stats, setStats] = useState({ cash: 0, transfer: 0, total: 0 });
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const [payRes, custRes] = await Promise.all([
-                    api.get('/finance/payments/'),
-                    api.get('/customers/')
-                ]);
+    const fetchData = async () => {
+        try {
+            const [payRes, custRes] = await Promise.all([
+                api.get('/finance/payments/'),
+                api.get('/customers/')
+            ]);
 
-                const custMap = {};
-                custRes.data.forEach(c => custMap[c.id] = c);
-                setCustomers(custMap);
-                setPayments(payRes.data);
+            const custMap = {};
+            custRes.data.forEach(c => custMap[c.id] = c);
+            setCustomers(custMap);
+            setPayments(payRes.data);
 
-                // Calculate Daily Stats
-                const today = new Date().toDateString();
-                const todays = payRes.data.filter(p => new Date(p.created_at).toDateString() === today);
+            // Calculate Daily Stats
+            const today = new Date().toDateString();
+            const todays = payRes.data.filter(p => new Date(p.created_at).toDateString() === today);
 
-                const cash = todays.filter(p => p.method === 'cash').reduce((acc, p) => acc + p.amount, 0);
-                const transfer = todays.filter(p => p.method === 'transfer').reduce((acc, p) => acc + p.amount, 0);
+            const cash = todays.filter(p => p.method === 'cash').reduce((acc, p) => acc + p.amount, 0);
+            const transfer = todays.filter(p => p.method === 'transfer').reduce((acc, p) => acc + p.amount, 0);
 
-                setStats({ cash, transfer, total: cash + transfer });
+            setStats({ cash, transfer, total: cash + transfer });
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
-            } catch (err) {
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchData();
-    }, []);
+    useEffect(() => { fetchData(); }, []);
+
+    const handleDelete = (payment) => confirmDelete(
+        () => api.delete(`/finance/payments/${payment.id}`),
+        {
+            confirmMessage: t("Delete payment #{{id}} for ${{amount}}?", { id: payment.id, amount: payment.amount.toFixed(2) }),
+            successMessage: t('Payment deleted'),
+            onSuccess: fetchData,
+        }
+    );
 
     return (
         <div className="erp-module">
@@ -75,6 +84,7 @@ const PaymentList = () => {
                             <th>{t('Customer')}</th>
                             <th>{t('Method')}</th>
                             <th className="text-right">{t('Amount')}</th>
+                            <th className="text-right">{t('Actions')}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -90,10 +100,15 @@ const PaymentList = () => {
                                 <td className="text-right font-mono font-bold">
                                     ${p.amount.toFixed(2)}
                                 </td>
+                                <td className="text-right">
+                                    <button onClick={() => handleDelete(p)} className="text-gray-400 hover:text-red-600" title={t('Delete')}>
+                                        <Trash2 size={16} />
+                                    </button>
+                                </td>
                             </tr>
                         ))}
                         {payments.length === 0 && !loading && (
-                            <tr><td colSpan="4" className="text-center py-8 text-gray-400">{t('No payments found.')}</td></tr>
+                            <tr><td colSpan="5" className="text-center py-8 text-gray-400">{t('No payments found.')}</td></tr>
                         )}
                     </tbody>
                 </table>

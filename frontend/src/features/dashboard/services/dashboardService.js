@@ -44,5 +44,15 @@ export const dashboardService = {
             { days: rangeParam };
         const response = await api.get('/sales/analytics/trend', { params });
         return response.data;
+    },
+
+    getNegativeStockAlerts: async () => {
+        const response = await api.get('/inventory/alerts/negative-stock');
+        return response.data;
+    },
+
+    getExpiringSoonBatches: async (days = 7) => {
+        const response = await api.get('/inventory/expiring-soon', { params: { days } });
+        return response.data;
     }
 };

@@ -59,6 +59,9 @@ htmlcov/
 *.sqlite3
 sql_app.db
 
+# Uploaded files (product images, etc.) — production keeps them in a Docker volume
+backend/uploads/
+
 # Environment Variables
 .env
 .env.*
@@ -70,3 +73,6 @@ task.md
 implementation_plan.md
 walkthrough.md
 bitacora*
+
+# Claude Code local settings
+.claude/

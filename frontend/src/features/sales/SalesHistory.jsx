@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import api from '../../services/api';
+import { salesService } from './services/salesService';
+import { catalogService } from '../catalog/services/catalogService';
+import { crmService } from '../crm/services/crmService';
 // import Modal from '../../components/common/Modal'; // Removed
 import Drawer from '../../components/common/Drawer'; // Added
 import { ShoppingCart, Eye, FileText } from 'lucide-react';
@@ -9,10 +12,14 @@ import ThermalReceipt from '../../components/printing/ThermalReceipt';
 import DataLayout from '../../components/layout/DataLayout';
 import { usePrinter } from '../../context/PrintContext';
 import StatusBadge from '../../components/common/StatusBadge';
+import { getSaleStatusBadgeType, SaleStatus } from '../../constants/statuses';
+import { useDeleteWithConfirm } from '../../hooks/useDeleteWithConfirm';
+import { Trash2 } from 'lucide-react';
 
 const SalesHistory = () => {
     const { t } = useLanguage();
     const { print } = usePrinter();
+    const { confirmDelete } = useDeleteWithConfirm();
     const [sales, setSales] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedSale, setSelectedSale] = useState(null);
@@ -25,10 +32,10 @@ const SalesHistory = () => {
         // Fetch sales and products to map names
         const fetchData = async () => {
             try {
-                const [salesRes, prodRes, custRes, nameRes, addrRes, cuitRes, ivaRes] = await Promise.all([
-                    api.get('/sales/'),
-                    api.get('/products/'),
-                    api.get('/customers/'),
+                const [salesData, prodData, custData, nameRes, addrRes, cuitRes, ivaRes] = await Promise.all([
+                    salesService.list(),
+                    catalogService.list(),
+                    crmService.list(),
                     api.get('/admin/settings/store_name').catch(() => ({ data: { value: '' } })),
                     api.get('/admin/settings/store_address').catch(() => ({ data: { value: '' } })),
                     api.get('/admin/settings/store_cuit').catch(() => ({ data: { value: '' } })),
@@ -43,14 +50,14 @@ const SalesHistory = () => {
                 });
 
                 const prodMap = {};
-                prodRes.data.forEach(p => prodMap[p.id] = p);
+                prodData.forEach(p => prodMap[p.id] = p);
 
                 const custMap = {};
-                custRes.data.forEach(c => custMap[c.id] = c);
+                custData.forEach(c => custMap[c.id] = c);
 
                 setProducts(prodMap);
                 setCustomers(custMap);
-                setSales(salesRes.data);
+                setSales(salesData);
             } catch (err) {
                 console.error(err);
             } finally {
@@ -96,8 +103,8 @@ const SalesHistory = () => {
                             <tr key={sale.id} className="hover:bg-slate-50">
                                 <td className="font-mono text-blue-600 font-bold">#{sale.id.toString().padStart(6, '0')}</td>
                                 <td>
-                                    <StatusBadge type={sale.status === 'CONFIRMED' ? 'success' : 'warning'}>
-                                        {sale.status === 'CONFIRMED' ? t("CONFIRMED") : sale.status}
+                                    <StatusBadge type={getSaleStatusBadgeType(sale.status)}>
+                                        {t(sale.status)}
                                     </StatusBadge>
                                 </td>
                                 <td>{sale.items.length} {t("items")}</td>
@@ -105,9 +112,26 @@ const SalesHistory = () => {
                                     ${calculateTotal(sale.items).toFixed(2)}
                                 </td>
                                 <td className="text-right">
-                                    <button className="text-blue-600 flex items-center gap-1 ml-auto font-medium" onClick={() => openSale(sale)}>
-                                        <Eye size={16} /> {t("View")}
-                                    </button>
+                                    <div className="flex items-center justify-end gap-2">
+                                        <button className="text-blue-600 flex items-center gap-1 font-medium" onClick={() => openSale(sale)}>
+                                            <Eye size={16} /> {t("View")}
+                                        </button>
+                                        <button
+                                            className="text-gray-400 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                                            disabled={sale.status === SaleStatus.CONFIRMED}
+                                            title={sale.status === SaleStatus.CONFIRMED ? t("Cancel the sale first to delete") : t("Delete")}
+                                            onClick={() => confirmDelete(
+                                                () => api.delete(`/sales/${sale.id}`),
+                                                {
+                                                    confirmMessage: t("Delete sale #{{id}}?", { id: sale.id }),
+                                                    successMessage: t('Sale deleted'),
+                                                    onSuccess: () => sales && setSales(sales.filter(s => s.id !== sale.id)),
+                                                }
+                                            )}
+                                        >
+                                            <Trash2 size={16} />
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         ))}

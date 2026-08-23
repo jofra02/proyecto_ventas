@@ -14,7 +14,7 @@ services:
 
   # Backend API
   backend:
-    build: 
+    build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
@@ -22,6 +22,8 @@ services:
       - db
     networks:
       - erp_net
+    volumes:
+      - uploads_data:/app/uploads
     environment:
       # Database Configuration (Using our new flexible config)
       - DB_TYPE=postgres
@@ -34,6 +36,10 @@ services:
       - SECRET_KEY=changethisinproduction
       - ACCESS_TOKEN_EXPIRE_MINUTES=60
       - BACKEND_CORS_ORIGINS=["http://localhost", "http://localhost:80"]
+      # Uploads
+      - UPLOAD_PATH=/app/uploads
+      - MAX_UPLOAD_SIZE=2097152
+      - IMAGE_MAX_DIMENSION=1024
 
   # Frontend (Nginx)
   frontend:
@@ -50,6 +56,7 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:
 
 networks:
   erp_net:

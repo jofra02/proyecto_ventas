@@ -39,6 +39,13 @@ class Settings(BaseSettings):
         # Add other types as needed
         return self
 
+    # File uploads (product images)
+    UPLOAD_PATH: str = os.getenv("UPLOAD_PATH", "/app/uploads")
+    MAX_UPLOAD_SIZE: int = int(os.getenv("MAX_UPLOAD_SIZE", str(2 * 1024 * 1024)))  # 2 MB
+    IMAGE_MAX_DIMENSION: int = int(os.getenv("IMAGE_MAX_DIMENSION", "1024"))
+    ALLOWED_IMAGE_MIME: tuple[str, ...] = ("image/jpeg", "image/png", "image/webp")
+    STATIC_URL_PREFIX: str = "/static"
+
     # CORS
     BACKEND_CORS_ORIGINS: list[str] | str = []
 

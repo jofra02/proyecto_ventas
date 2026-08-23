@@ -9,5 +9,7 @@ class Customer(Base):
     name = Column(String, index=True, nullable=False)
     tax_id = Column(String, unique=True, index=True, nullable=True) # CUIT/DNI
     email = Column(String, nullable=True)
-    
+    phone = Column(String, nullable=True)
+    address = Column(String, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)

@@ -11,11 +11,16 @@ async def create_admin():
     
     async with async_session() as session:
         # Check if users already exist
-        from sqlalchemy import select
-        result = await session.execute(select(User).where(User.username == "admin"))
-        if result.scalar_one_or_none():
-            print("Admin user already exists.")
-            return
+        from sqlalchemy import select, delete
+        
+        # Delete existing admin if they exist
+        existing = await session.execute(select(User).where(User.username == "admin"))
+        existing_admin = existing.scalar_one_or_none()
+        
+        if existing_admin:
+            await session.delete(existing_admin)
+            await session.commit()
+            print("Existing admin user deleted.")
 
         admin = User(
             username="admin",
@@ -24,7 +29,7 @@ async def create_admin():
         )
         session.add(admin)
         await session.commit()
-        print("Admin user created: admin / admin123")
+        print("Admin user created/reset: admin / admin123")
 
 if __name__ == "__main__":
     asyncio.run(create_admin())

@@ -1,9 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../../services/api';
+import { catalogService } from './services/catalogService';
+import { categoryService } from './services/categoryService';
 import Drawer from '../../components/common/Drawer';
+import { resolveStaticUrl } from '../../utils/staticUrl';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useNotification } from '../../context/NotificationContext';
-import { Save, PlusCircle, Calculator, Info, Package, AlertCircle, Calendar, Check, ChevronDown, ChevronUp, TrendingUp, Box } from 'lucide-react';
+import { Save, PlusCircle, Calculator, Info, Package, AlertCircle, Calendar, Check, ChevronDown, ChevronUp, TrendingUp, Box, ImagePlus, Trash2, Tag } from 'lucide-react';
+
+const ALLOWED_IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
     const { t } = useLanguage();
@@ -19,6 +25,7 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
         is_batch_tracked: false,
         is_inventory_tracked: true,
         supplier_ids: [],
+        category_ids: [],
         unit_of_measure: 'unit',
         product_type: 'unitary',
         measurement_value: '',
@@ -29,12 +36,22 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
     const [packPrice, setPackPrice] = useState('');
     const [packSalesPrice, setPackSalesPrice] = useState(''); // Total Sales Price state
     const [suppliers, setSuppliers] = useState([]);
+    const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(false);
     const [marginPercent, setMarginPercent] = useState(0);
 
     // Dropdown state
     const [isSupplierDropdownOpen, setIsSupplierDropdownOpen] = useState(false);
+    const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
     const dropdownRef = useRef(null);
+    const categoryDropdownRef = useRef(null);
+
+    // Image state
+    const fileInputRef = useRef(null);
+    const [pendingImageFile, setPendingImageFile] = useState(null);
+    const [imagePreview, setImagePreview] = useState(null); // blob URL for preview
+    const [serverImageUrl, setServerImageUrl] = useState(null); // existing URL on edit
+    const [removeExistingImage, setRemoveExistingImage] = useState(false);
 
     const uomOptions = [
         { value: 'unit', label: t('Units (un)'), type: 'unitary' },
@@ -52,6 +69,14 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                 setSuppliers(supRes.data);
             }).catch(console.error);
 
+            categoryService.list({ is_active: true }).then(setCategories).catch(console.error);
+
+            // Reset image state
+            setPendingImageFile(null);
+            setImagePreview(null);
+            setRemoveExistingImage(false);
+            setServerImageUrl(resolveStaticUrl(initialData?.image_url) || null);
+
             if (initialData) {
                 setFormData({
                     name: initialData.name || '',
@@ -62,6 +87,7 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                     is_batch_tracked: initialData.is_batch_tracked || false,
                     is_inventory_tracked: initialData.is_inventory_tracked !== undefined ? initialData.is_inventory_tracked : true,
                     supplier_ids: initialData.suppliers ? initialData.suppliers.map(s => s.id) : [],
+                    category_ids: initialData.categories ? initialData.categories.map(c => c.id) : [],
                     unit_of_measure: initialData.unit_of_measure || 'unit',
                     product_type: initialData.product_type || 'unitary',
                     measurement_value: initialData.measurement_value || '',
@@ -95,6 +121,7 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                     is_batch_tracked: false,
                     is_inventory_tracked: true,
                     supplier_ids: [],
+                    category_ids: [],
                     unit_of_measure: 'unit',
                     product_type: 'unitary',
                     measurement_value: '',
@@ -108,21 +135,31 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
         }
     }, [isOpen, initialData]);
 
+    // Cleanup blob preview URL when it changes or unmounts
+    useEffect(() => {
+        return () => {
+            if (imagePreview) URL.revokeObjectURL(imagePreview);
+        };
+    }, [imagePreview]);
+
     // Close dropdown when clicking outside
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
                 setIsSupplierDropdownOpen(false);
             }
+            if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(event.target)) {
+                setIsCategoryDropdownOpen(false);
+            }
         };
 
-        if (isSupplierDropdownOpen) {
+        if (isSupplierDropdownOpen || isCategoryDropdownOpen) {
             document.addEventListener('mousedown', handleClickOutside);
         }
         return () => {
             document.removeEventListener('mousedown', handleClickOutside);
         };
-    }, [isSupplierDropdownOpen]);
+    }, [isSupplierDropdownOpen, isCategoryDropdownOpen]);
 
     // Auto-calculate Price based on Margin
     const applyMarginToPrice = (cost, margin) => {
@@ -228,6 +265,88 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
         });
     };
 
+    const toggleCategory = (id) => {
+        setFormData(prev => {
+            const current = prev.category_ids || [];
+            if (current.includes(id)) {
+                return { ...prev, category_ids: current.filter(cid => cid !== id) };
+            } else {
+                return { ...prev, category_ids: [...current, id] };
+            }
+        });
+    };
+
+    const getSelectedCategoryNames = () => {
+        if (!formData.category_ids || formData.category_ids.length === 0) return t('Select categories...');
+        const selected = categories.filter(c => formData.category_ids.includes(c.id));
+        if (selected.length === 0) return t('Select categories...');
+        if (selected.length <= 2) return selected.map(c => c.name).join(', ');
+        return `${selected.length} ${t('categories selected')}`;
+    };
+
+    const handleImageSelected = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!ALLOWED_IMAGE_MIME.includes(file.type)) {
+            showNotification(t('Invalid image format. Use JPEG, PNG or WebP.'), 'error');
+            e.target.value = '';
+            return;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+            showNotification(t('Image too large. Maximum 2 MB.'), 'error');
+            e.target.value = '';
+            return;
+        }
+        if (imagePreview) URL.revokeObjectURL(imagePreview);
+        setPendingImageFile(file);
+        setImagePreview(URL.createObjectURL(file));
+        setRemoveExistingImage(false);
+        e.target.value = '';
+    };
+
+    const handleClearImage = () => {
+        if (imagePreview) URL.revokeObjectURL(imagePreview);
+        setImagePreview(null);
+        setPendingImageFile(null);
+        if (serverImageUrl) {
+            setRemoveExistingImage(true);
+            setServerImageUrl(null);
+        }
+    };
+
+    // For weighted products: recalculate unit price from cost + margin, update packSalesPrice
+    const handleMarginChange = (newMargin) => {
+        setMarginPercent(newMargin);
+        const m = safeParseFloat(newMargin);
+        const unitCost = safeParseFloat(formData.cost_price);
+        if (unitCost > 0) {
+            const newUnitPrice = unitCost * (1 + (m / 100));
+            const newUnitPriceFixed = parseFloat(newUnitPrice.toFixed(2));
+            setFormData(prev => ({ ...prev, price: newUnitPriceFixed }));
+            const weightVal = safeParseFloat(formData.measurement_value);
+            if (weightVal > 0) {
+                setPackSalesPrice((newUnitPriceFixed * weightVal).toFixed(2));
+            }
+        }
+    };
+
+    // For weighted products: set packSalesPrice, derive unit price, recalculate margin
+    const handleTotalSalesPriceChange = (newTotalSalesPrice) => {
+        setPackSalesPrice(newTotalSalesPrice);
+        const totalVal = safeParseFloat(newTotalSalesPrice);
+        const weightVal = safeParseFloat(formData.measurement_value);
+        if (totalVal > 0 && weightVal > 0) {
+            const newUnitPrice = totalVal / weightVal;
+            const newUnitPriceFixed = parseFloat(newUnitPrice.toFixed(2));
+            const unitCost = safeParseFloat(formData.cost_price);
+            if (unitCost > 0) {
+                const newMargin = ((newUnitPriceFixed - unitCost) / unitCost) * 100;
+                setMarginPercent(newMargin.toFixed(1));
+            }
+            setFormData(prev => ({ ...prev, price: newUnitPriceFixed }));
+        }
+    };
+
     const isWeighted = formData.product_type === 'fractional' || formData.product_type === 'pack';
 
     const getSelectedSupplierNames = () => {
@@ -251,18 +370,32 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                 measurement_value: formData.measurement_value ? parseFloat(formData.measurement_value) : null
             };
 
-            if (initialData) {
-                await api.put(`/products/${initialData.id}`, payload);
-                showNotification(t("Product updated successfully!"), "success");
-            } else {
-                await api.post('/products/', payload);
-                showNotification(t("Product added successfully!"), "success");
+            const saved = initialData
+                ? await catalogService.update(initialData.id, payload)
+                : await catalogService.create(payload);
+
+            // Image side-effects (after save so we have an id)
+            const productId = saved.id;
+            if (pendingImageFile) {
+                await catalogService.uploadImage(productId, pendingImageFile);
+            } else if (removeExistingImage) {
+                await catalogService.deleteImage(productId);
             }
+
+            showNotification(
+                initialData ? t('Product updated successfully!') : t('Product added successfully!'),
+                'success'
+            );
 
             onRefresh();
             onClose();
         } catch (err) {
-            showNotification(err.message || "Error saving product", "error");
+            const detail = err?.response?.data?.detail;
+            const msg = (typeof detail === 'string' && detail)
+                || detail?.message
+                || err.message
+                || t('Error saving product');
+            showNotification(msg, 'error');
         } finally {
             setLoading(false);
         }
@@ -284,6 +417,57 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                             <Package size={16} className="text-blue-600" /> {t('General Information')}
                         </h4>
                         <div className="space-y-4">
+                            {/* Image upload */}
+                            <div className="input-group">
+                                <label>{t('Product Image')}</label>
+                                <div className="flex items-start gap-4">
+                                    <div className="w-28 h-28 rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden flex-shrink-0">
+                                        {(imagePreview || serverImageUrl) ? (
+                                            <img
+                                                src={imagePreview || serverImageUrl}
+                                                alt={t('Image preview')}
+                                                className="w-full h-full object-cover"
+                                            />
+                                        ) : (
+                                            <div className="text-gray-400 text-xs text-center px-2">
+                                                <ImagePlus size={24} className="mx-auto mb-1" />
+                                                {t('No image')}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 flex flex-col gap-2">
+                                        <input
+                                            ref={fileInputRef}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            className="hidden"
+                                            onChange={handleImageSelected}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => fileInputRef.current?.click()}
+                                            className="text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-md flex items-center gap-2 w-fit"
+                                        >
+                                            <ImagePlus size={16} />
+                                            {(imagePreview || serverImageUrl) ? t('Change image') : t('Upload image')}
+                                        </button>
+                                        {(imagePreview || serverImageUrl) && (
+                                            <button
+                                                type="button"
+                                                onClick={handleClearImage}
+                                                className="text-sm font-medium text-red-600 hover:bg-red-50 px-3 py-2 rounded-md flex items-center gap-2 w-fit"
+                                            >
+                                                <Trash2 size={14} />
+                                                {t('Remove image')}
+                                            </button>
+                                        )}
+                                        <p className="text-xs text-gray-400">
+                                            {t('JPEG, PNG or WebP. Max 2 MB.')}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div className="input-group">
                                 <label>{t('Product Name')}</label>
                                 <input
@@ -291,7 +475,7 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                                     required
                                     value={formData.name}
                                     onChange={e => setFormData({ ...formData, name: e.target.value })}
-                                    placeholder="e.g. Queso Barra Danbo"
+                                    placeholder={t("e.g. Queso Barra Danbo")}
                                     className="font-medium"
                                 />
                             </div>
@@ -304,10 +488,46 @@ const ProductDrawer = ({ isOpen, onClose, onRefresh, initialData }) => {
                                         required
                                         value={formData.sku}
                                         onChange={e => setFormData({ ...formData, sku: e.target.value })}
-                                        placeholder="e.g. QUESO-001"
+                                        placeholder={t("e.g. QUESO-001")}
                                     />
                                 </div>
 
+                                <div className="input-group relative" ref={categoryDropdownRef}>
+                                    <label className="flex items-center gap-1.5"><Tag size={12} className="text-blue-500" /> {t('Categories')}</label>
+                                    <div
+                                        onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
+                                        className={`w-full bg-white border rounded-lg p-2.5 flex justify-between items-center cursor-pointer transition-all ${isCategoryDropdownOpen ? 'border-blue-500 ring-2 ring-blue-100' : 'border-gray-300 hover:border-gray-400'}`}
+                                    >
+                                        <span className={`text-sm ${formData.category_ids?.length ? 'text-gray-900 font-medium' : 'text-gray-400'}`}>
+                                            {getSelectedCategoryNames()}
+                                        </span>
+                                        {isCategoryDropdownOpen ? <ChevronUp size={18} className="text-gray-500" /> : <ChevronDown size={18} className="text-gray-500" />}
+                                    </div>
+
+                                    {isCategoryDropdownOpen && (
+                                        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl z-50 max-h-52 overflow-y-auto">
+                                            {categories.length === 0 && <div className="p-4 text-center text-sm text-gray-400 italic">{t('No categories yet. Create one in Catalog → Categories.')}</div>}
+                                            {categories.length > 0 && <ul className="divide-y divide-gray-50">
+                                                {categories.map(c => {
+                                                    const isSelected = (formData.category_ids || []).includes(c.id);
+                                                    return (
+                                                        <li
+                                                            key={c.id}
+                                                            onClick={() => toggleCategory(c.id)}
+                                                            className={`flex items-center justify-between px-3 py-2.5 cursor-pointer transition-colors ${isSelected ? 'bg-blue-50 text-blue-800' : 'hover:bg-gray-50 text-gray-700'}`}
+                                                        >
+                                                            <span className={`text-sm ${isSelected ? 'font-bold' : 'font-medium'}`}>{c.name}</span>
+                                                            {isSelected && <Check size={16} className="text-blue-600" />}
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4">
                                 <div className="input-group relative" ref={dropdownRef}>
                                     <label>{t('Suppliers')}</label>
                                     <div

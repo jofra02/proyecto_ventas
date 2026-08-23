@@ -42,3 +42,12 @@ class Payment(Base):
     idempotency_key = Column(String, unique=True, index=True, nullable=True)
     
     created_at = Column(DateTime, default=datetime.utcnow)
+
+class PaymentAllocation(Base):
+    __tablename__ = "payment_allocations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    payment_id = Column(Integer, ForeignKey("payments.id"), nullable=False, index=True)
+    document_id = Column(Integer, nullable=False, index=True)
+    amount = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

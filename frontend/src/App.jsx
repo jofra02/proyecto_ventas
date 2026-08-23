@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import AppShell from './components/layout/Shell'
 import ProductList from './features/catalog/ProductList'
+import CategoryManager from './features/catalog/CategoryManager'
 import Login from './features/iam/Login'
 import Dashboard from './features/dashboard/Dashboard'
 import POS from './features/sales/POS'
@@ -15,6 +16,7 @@ import FinanceView from './features/finance/FinanceView'
 import UserList from './features/iam/UserList'
 import SettingsView from './features/admin/views/SettingsView'
 import SupplierList from './features/suppliers/SupplierList'
+import PickingView from './features/picking/PickingView'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { NotificationProvider } from './context/NotificationContext'
 import { PrintProvider } from './context/PrintContext'
@@ -45,16 +47,18 @@ function App() {
                   <AppShell>
                     <Routes>
                       <Route path="/" element={<Dashboard />} />
-                      <Route path="users" element={<UserList />} />
-                      <Route path="admin/settings" element={<SettingsView />} />
+                      <Route path="users" element={<RequireRole roles={['ADMIN']}><UserList /></RequireRole>} />
+                      <Route path="admin/settings" element={<RequireRole roles={['ADMIN']}><SettingsView /></RequireRole>} />
+                      <Route path="invoicing" element={<RequireRole roles={['ADMIN']}><InvoiceList /></RequireRole>} />
                       <Route path="finance" element={<FinanceView />} />
                       <Route path="catalog" element={<ProductList />} />
+                      <Route path="catalog/categories" element={<CategoryManager />} />
                       <Route path="inventory" element={<StockList />} />
                       <Route path="sales" element={<SalesHistory />} />
-                      <Route path="invoicing" element={<InvoiceList />} />
                       <Route path="customers" element={<CustomerList />} />
                       <Route path="customers/:id/account" element={<CustomerAccount />} />
                       <Route path="suppliers" element={<SupplierList />} />
+                      <Route path="picking" element={<PickingView />} />
                       <Route path="*" element={<Navigate to="/" />} />
                     </Routes>
                   </AppShell>

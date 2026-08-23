@@ -31,6 +31,9 @@ COPY . .
 RUN chmod +x entrypoint.sh && \
     sed -i 's/\r$//' entrypoint.sh
 
+# Pre-create uploads dir (mount target). chown happens after.
+RUN mkdir -p /app/uploads/products
+
 # Set ownership to non-root user
 RUN chown -R appuser:appuser /app
 

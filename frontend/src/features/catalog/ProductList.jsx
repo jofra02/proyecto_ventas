@@ -1,31 +1,51 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../services/api';
-import { Plus, Search, Package, Barcode as ScanIcon, Edit, Trash2, Calculator, Box } from 'lucide-react';
+import { catalogService } from './services/catalogService';
+import { categoryService } from './services/categoryService';
+import { Plus, Search, Package, Barcode as ScanIcon, Edit, Trash2, Calculator, Box, ImageIcon } from 'lucide-react';
 import ProductDrawer from './ProductDrawer';
 import DataLayout from '../../components/layout/DataLayout';
 import StatusBadge from '../../components/common/StatusBadge';
+import { resolveStaticUrl } from '../../utils/staticUrl';
 
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useNotification } from '../../context/NotificationContext';
+import { useDeleteWithConfirm } from '../../hooks/useDeleteWithConfirm';
 
 const ProductList = () => {
   const { t } = useLanguage();
   const { showNotification } = useNotification();
+  const { confirmDelete } = useDeleteWithConfirm();
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
 
   useEffect(() => {
     fetchProducts();
-  }, []);
+  }, [categoryFilter]);
+
+  const fetchCategories = async () => {
+    try {
+      const data = await categoryService.list({ is_active: true });
+      setCategories(data);
+    } catch (err) {
+      console.error('Failed to fetch categories', err);
+    }
+  };
 
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/products/');
-      setProducts(res.data);
+      const params = categoryFilter ? { category_id: parseInt(categoryFilter, 10) } : {};
+      const data = await catalogService.list(params);
+      setProducts(data);
     } catch (err) {
       console.error("Failed to fetch products", err);
       showNotification(t("Failed to load products"), "error");
@@ -39,17 +59,14 @@ const ProductList = () => {
     setIsDrawerOpen(true);
   };
 
-  const handleDelete = async (product) => {
-    if (window.confirm(t("Are you sure you want to delete {{name}}?", { name: product.name }))) {
-      try {
-        await api.delete(`/products/${product.id}`);
-        showNotification(t("Product deleted successfully"), "success");
-        fetchProducts();
-      } catch (err) {
-        showNotification(err, "error");
-      }
+  const handleDelete = (product) => confirmDelete(
+    () => catalogService.remove(product.id),
+    {
+      confirmMessage: t("Delete product '{{name}}'?", { name: product.name }),
+      successMessage: t('Product deleted'),
+      onSuccess: fetchProducts,
     }
-  };
+  );
 
   const handleCreate = () => {
     setEditingProduct(null);
@@ -73,23 +90,37 @@ const ProductList = () => {
           </button>
         }
         filters={
-          <div className="flex items-center gap-2 w-full max-w-md bg-gray-50 p-2 rounded border">
-            <Search size={18} className="text-gray-400" />
-            <input
-              type="text"
-              placeholder={t('Search by SKU or name...')}
-              className="bg-transparent border-none outline-none w-full text-sm"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-            />
+          <div className="flex items-center gap-2 w-full max-w-3xl">
+            <div className="flex items-center gap-2 flex-1 bg-gray-50 p-2 rounded border">
+              <Search size={18} className="text-gray-400" />
+              <input
+                type="text"
+                placeholder={t('Search by SKU or name...')}
+                className="bg-transparent border-none outline-none w-full text-sm"
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <select
+              value={categoryFilter}
+              onChange={e => setCategoryFilter(e.target.value)}
+              className="bg-gray-50 border rounded p-2 text-sm min-w-[180px]"
+            >
+              <option value="">{t('All Categories')}</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
           </div>
         }
       >
         <table className="custom-table">
           <thead>
             <tr>
+              <th style={{ width: 56 }}></th>
               <th>{t('Product Name')}</th>
               <th>{t('SKU')}</th>
+              <th>{t('Categories')}</th>
               <th>{t('Price')}</th>
               <th>{t('Barcodes')}</th>
               <th>{t('Inv. Controls')}</th>
@@ -99,11 +130,20 @@ const ProductList = () => {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan="7" className="text-center py-8 text-gray-400">{t('Loading catalog...')}</td></tr>
+              <tr><td colSpan="9" className="text-center py-8 text-gray-400">{t('Loading catalog...')}</td></tr>
             ) : filteredProducts.length === 0 ? (
-              <tr><td colSpan="7" className="text-center py-8 text-gray-400">{t('No products found.')}</td></tr>
+              <tr><td colSpan="9" className="text-center py-8 text-gray-400">{t('No products found.')}</td></tr>
             ) : filteredProducts.map(p => (
               <tr key={p.id}>
+                <td>
+                  <div className="w-10 h-10 rounded-md bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center">
+                    {p.image_url ? (
+                      <img src={resolveStaticUrl(p.image_url)} alt={p.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <ImageIcon size={16} className="text-gray-300" />
+                    )}
+                  </div>
+                </td>
                 <td>
                   <div className="font-semibold text-gray-900 group flex items-center gap-1.5">
                     {p.product_type === 'fractional' && <Calculator size={14} className="text-blue-500" />}
@@ -118,6 +158,24 @@ const ProductList = () => {
                   <div className="text-xs text-gray-400">{p.description || '-'}</div>
                 </td>
                 <td className="font-mono text-blue-600 text-sm">{p.sku}</td>
+                <td>
+                  {p.categories && p.categories.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                      {p.categories.slice(0, 2).map(c => (
+                        <span key={c.id} className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-medium border border-blue-100">
+                          {c.name}
+                        </span>
+                      ))}
+                      {p.categories.length > 2 && (
+                        <span className="text-[10px] bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded font-medium border border-gray-200">
+                          +{p.categories.length - 2}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-gray-300 text-xs">-</span>
+                  )}
+                </td>
                 <td>
                   {p.product_type === 'pack' && p.measurement_value ? (
                     <div className="flex flex-col">
